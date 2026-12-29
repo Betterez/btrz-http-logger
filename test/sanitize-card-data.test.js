@@ -221,6 +221,24 @@ test("does not mask authorization outside a card object", () => {
   assert.deepEqual(out, {payments: [{method: "cash", amount: 5, authorization: "A1"}], authorization: "Bearer t"});
 });
 
+test("keeps masking card authorization next to ccnumber", () => {
+  const out = sanitizeValue({
+    payments: [{method: "online_credit", ccnumber: "4111111111111111", authorization: "655"}]
+  });
+  assert.equal(out.payments[0].authorization, "xxx");
+});
+
+test("currently leaves Saldo Max authorization and wallet nip unmasked", () => {
+  const out = sanitizeValue({
+    payments: [{method: "saldo_max", authorization: "1234"}],
+    credits: [{method: "saldo_max", authorization: "1234"}],
+    nip: "1234"
+  });
+  assert.equal(out.payments[0].authorization, "1234");
+  assert.equal(out.credits[0].authorization, "1234");
+  assert.equal(out.nip, "1234");
+});
+
 test("masks every leaf when a sensitive field holds an object or array", () => {
   const out = sanitizeValue({
     expMonth: {value: "12"},
