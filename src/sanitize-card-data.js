@@ -1,6 +1,7 @@
 "use strict";
 
 const MASK_CHAR = "x";
+const NIP_MASK = "****";
 const MAX_DEPTH = 64;
 const TRUNCATED = "[TRUNCATED]";
 
@@ -143,6 +144,9 @@ function maskQueryPairs(query) {
   const inCardContext = holdsCardNumber(fields);
 
   return pairs.map(({pair, rawKey, rawValue, segments}) => {
+    if (segments && segments.some((segment) => isNipKey(segment))) {
+      return `${rawKey}=${NIP_MASK}`;
+    }
     if (!segments || !isSensitiveKeyPath(segments, inCardContext)) {
       return pair;
     }
@@ -189,6 +193,37 @@ function sanitizeNumber(value, inCardContext) {
   return masked === text ? value : masked;
 }
 
+function isNipKey(key) {
+  return normalizeKey(key) === "nip";
+}
+
+function isSaldoMaxAuthorization(key, object) {
+  return normalizeKey(key) === "authorization" &&
+    object &&
+    typeof object.method === "string" &&
+    normalizeKey(object.method) === "saldomax";
+}
+
+function maskNipValue(value, depth = 0) {
+  if (depth > MAX_DEPTH) {
+    return TRUNCATED;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => maskNipValue(item, depth + 1));
+  }
+  if (value && typeof value === "object") {
+    const masked = {};
+    for (const key of Object.keys(value)) {
+      masked[key] = maskNipValue(value[key], depth + 1);
+    }
+    return masked;
+  }
+  if (value === null || value === undefined || typeof value === "boolean") {
+    return value;
+  }
+  return NIP_MASK;
+}
+
 function maskLeaves(value, depth = 0) {
   if (depth > MAX_DEPTH) {
     return TRUNCATED;
@@ -229,9 +264,13 @@ function sanitizeNode(value, inCardContext, depth) {
     const objectInCardContext = inCardContext || holdsCardNumber(value);
     const sanitized = {};
     for (const key of Object.keys(value)) {
-      sanitized[key] = isSensitiveKey(key, objectInCardContext)
-        ? maskLeaves(value[key], depth + 1)
-        : sanitizeNode(value[key], objectInCardContext || isCardContextKey(key), depth + 1);
+      if (isNipKey(key) || isSaldoMaxAuthorization(key, value)) {
+        sanitized[key] = maskNipValue(value[key], depth + 1);
+      } else {
+        sanitized[key] = isSensitiveKey(key, objectInCardContext)
+          ? maskLeaves(value[key], depth + 1)
+          : sanitizeNode(value[key], objectInCardContext || isCardContextKey(key), depth + 1);
+      }
     }
     return sanitized;
   }

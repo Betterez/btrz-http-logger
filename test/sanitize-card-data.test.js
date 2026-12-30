@@ -228,15 +228,20 @@ test("keeps masking card authorization next to ccnumber", () => {
   assert.equal(out.payments[0].authorization, "xxx");
 });
 
-test("currently leaves Saldo Max authorization and wallet nip unmasked", () => {
+test("masks Saldo Max authorization and wallet nip", () => {
   const out = sanitizeValue({
     payments: [{method: "saldo_max", authorization: "1234"}],
     credits: [{method: "saldo_max", authorization: "1234"}],
     nip: "1234"
   });
-  assert.equal(out.payments[0].authorization, "1234");
-  assert.equal(out.credits[0].authorization, "1234");
-  assert.equal(out.nip, "1234");
+  assert.equal(out.payments[0].authorization, "****");
+  assert.equal(out.credits[0].authorization, "****");
+  assert.equal(out.nip, "****");
+});
+
+test("masks nip in query strings", () => {
+  const out = sanitizeRecord({query: "nip=1234&walletId=w1"});
+  assert.equal(out.query, "nip=****&walletId=w1");
 });
 
 test("masks every leaf when a sensitive field holds an object or array", () => {
